@@ -77,6 +77,8 @@ CREATE TABLE color_variant (
 -- update_amazon_prices.py refreshes Amazon prices. price_checked_on says how old
 -- a price is. match_kind is 'similar' when that script picked the product by
 -- searching. After correcting such a link by hand, set it back to 'exact'.
+-- bambu_price.py saves Bambu Lab links and prices. Refill and with-spool versions
+-- share one row, so matched_title says which of them was checked last.
 CREATE TABLE store_link (
     id               INTEGER PRIMARY KEY,
     color_variant_id INTEGER NOT NULL REFERENCES color_variant (id) ON DELETE RESTRICT,
@@ -98,6 +100,16 @@ CREATE TABLE amazon_lookup (
     color_variant_id INTEGER PRIMARY KEY REFERENCES color_variant (id) ON DELETE CASCADE,
     tried_at         TEXT NOT NULL,  -- UTC, YYYY-MM-DD HH:MM:SS.SSS
     result           TEXT NOT NULL
+) STRICT;
+
+-- When each color's Bambu Lab price was last looked up, as a refill (1) or with a
+-- spool (0), and how that went. Only lookups that used a search are recorded.
+CREATE TABLE bambu_lookup (
+    color_variant_id INTEGER NOT NULL REFERENCES color_variant (id) ON DELETE CASCADE,
+    refill           INTEGER NOT NULL CHECK (refill IN (0, 1)),
+    tried_at         TEXT NOT NULL,  -- UTC, YYYY-MM-DD HH:MM:SS.SSS
+    result           TEXT NOT NULL,
+    PRIMARY KEY (color_variant_id, refill)
 ) STRICT;
 
 -- One physical spool. Two identical spools are two rows.
@@ -175,6 +187,10 @@ SELECT s.code,
        amazon.match_kind AS amazon_match_kind,
        amazon.matched_title AS amazon_matched_title,
        bambu.url AS bambu_lab_url,
+       bambu.price_minor AS bambu_lab_price_minor,
+       bambu.currency AS bambu_lab_currency,
+       bambu.price_checked_on AS bambu_lab_price_checked_on,
+       bambu.matched_title AS bambu_lab_matched_title,
        s.notes
 FROM spool s
 JOIN color_variant c ON c.id = s.color_variant_id
