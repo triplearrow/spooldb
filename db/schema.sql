@@ -45,8 +45,8 @@ CREATE TABLE filament_product (
     nozzle_temp_max_c  INTEGER CHECK (nozzle_temp_max_c > 0),
     bed_temp_min_c     INTEGER CHECK (bed_temp_min_c >= 0),
     bed_temp_max_c     INTEGER CHECK (bed_temp_max_c >= 0),
-    -- GUESS: "recommended moisture" is the highest relative humidity of the air
-    -- the filament should be stored in, not the water inside the plastic.
+    -- Recommended moisture %: the highest relative humidity of the air the
+    -- filament should be stored in, not the water inside the plastic.
     max_humidity_pct   REAL CHECK (max_humidity_pct BETWEEN 0 AND 100),
     drying_temp_c      INTEGER CHECK (drying_temp_c > 0),
     drying_hours       REAL CHECK (drying_hours > 0),
