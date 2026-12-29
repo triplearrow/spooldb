@@ -1,8 +1,12 @@
 """Checks the Amazon price lookup against stand-in SerpApi answers, without the network."""
+import io
+import json
 import sqlite3
 import sys
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -83,6 +87,21 @@ class UpdateTest(unittest.TestCase):
         for _ in range(2):
             self.run_update(prices.LookupFailed("down"), limit=1)
         self.assertEqual([c["engine"] for c in self.calls], ["amazon_product", "amazon"])
+
+
+class KeyTest(unittest.TestCase):
+    def test_errors_never_contain_the_key(self):
+        key = "SECRET123"
+        url = f"https://serpapi.com/search.json?api_key={key}"
+        answers = [io.BytesIO(json.dumps({"error": f"bad key {key}"}).encode()),
+                   urllib.error.HTTPError(url, 401, key, {}, None),
+                   urllib.error.HTTPError(url, 500, key, {}, None),
+                   urllib.error.URLError(url)]
+        for answer in answers:
+            with self.subTest(answer), mock.patch("urllib.request.urlopen", side_effect=[answer]):
+                with self.assertRaises((prices.LookupFailed, prices.ServiceFailed)) as caught:
+                    prices.call_serpapi({"engine": "amazon"}, key)
+                self.assertNotIn(key, str(caught.exception))
 
 
 class MatchTest(unittest.TestCase):

@@ -1,5 +1,6 @@
 """Look up current Amazon prices for the filament you own. See db/README.md."""
 import argparse
+import http.client
 import json
 import os
 import re
@@ -52,10 +53,11 @@ def call_serpapi(params, key):
             raise ServiceFailed(f"SerpApi refused the request (HTTP {e.code}): "
                                 "check the key and the searches left this month") from None
         raise LookupFailed(f"SerpApi error (HTTP {e.code})") from None
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, http.client.HTTPException) as e:
         raise LookupFailed(f"could not reach SerpApi ({type(e).__name__})") from None
     if data.get("error"):
-        raise LookupFailed(f"SerpApi: {data['error']}")
+        # This text is printed and saved, so make sure it never repeats the key.
+        raise LookupFailed(f"SerpApi: {data['error']}".replace(key, "[key]"))
     return data
 
 

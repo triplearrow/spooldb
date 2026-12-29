@@ -29,10 +29,13 @@ plan. It is not run by Amazon. Amazon's own API is only open to affiliates with
 [10 qualifying sales in the past 30 days](https://affiliate-program.amazon.com/creatorsapi/docs/en-us/introduction).
 
 ```sh
-export SERPAPI_API_KEY=...   # never commit the key
+export SERPAPI_API_KEY=...
 python3 update_amazon_prices.py filament.db --dry-run   # show, save nothing
 python3 update_amazon_prices.py filament.db
 ```
+
+The repository is public, so keep the key out of it. The script reads the key only
+from that variable, and never prints it or saves it. Git ignores `.env` files.
 
 - A color with an Amazon link gets the price of exactly that product.
 - A color without one is searched for by brand, material, color, finish, diameter
