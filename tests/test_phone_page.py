@@ -118,6 +118,13 @@ class PhonePage(unittest.TestCase):
         self.now += 3601
         self.assertEqual(self.ask("/login", {"passcode": PASSCODE})[0], 303)
 
+    def test_new_database_opens_as_an_empty_list(self):
+        self.app.database = self.db.with_name("new.db")
+        phone_page.create_database(self.app.database)
+        self.sign_in()
+        self.assertIn("No spools yet.", self.ask("/")[2])
+        self.assertEqual([p.name for p in self.db.parent.glob("*.new")], [])
+
     def test_short_passcode_is_refused(self):
         with self.assertRaises(ValueError):
             phone_page.App(self.db, "")

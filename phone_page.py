@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import os
 import re
+import signal
 import sqlite3
 import sys
 import threading
@@ -20,7 +21,8 @@ from wsgiref.simple_server import WSGIServer, make_server
 from bambu_price import check_bambu_price
 from update_amazon_prices import LookupFailed, ServiceFailed, call_serpapi, load_key, words
 
-WEB = Path(__file__).resolve().parent / "web"
+HERE = Path(__file__).resolve().parent
+WEB = HERE / "web"
 COOKIE = "spooldb"
 SIGNED_IN_S = 365 * 24 * 3600
 MIN_PASSCODE = 8
@@ -389,13 +391,31 @@ class ThreadingServer(ThreadingMixIn, WSGIServer):
     daemon_threads = True
 
 
+def create_database(path):
+    """Create an empty database. A half-made one never appears under the real name."""
+    draft = path.with_name(path.name + ".new")
+    draft.unlink(missing_ok=True)
+    with closing(sqlite3.connect(draft)) as con:
+        con.executescript((HERE / "db" / "schema.sql").read_text(encoding="utf-8"))
+    draft.rename(path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("database", type=Path)
     parser.add_argument("--host", default="127.0.0.1",
                         help="0.0.0.0 lets other devices on your network connect")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--create", action="store_true",
+                        help="create an empty database if the file doesn't exist yet")
     args = parser.parse_args()
+    if args.create and not args.database.exists():
+        try:
+            create_database(args.database)
+        except (OSError, sqlite3.Error) as e:
+            sys.exit(f"Could not create {args.database}: {e}. "
+                     "Check that this program may write to its folder.")
+        print(f"Created an empty database at {args.database}")
     if not args.database.is_file():
         sys.exit(f"No database at {args.database}")
     key = load_key()
@@ -406,6 +426,9 @@ def main():
         sys.exit(f"Set SPOOLDB_PASSCODE: {e}")
     with make_server(args.host, args.port, app, server_class=ThreadingServer) as server:
         print(f"Family filament page: http://{args.host}:{args.port}/")
+        # Docker stops a container with SIGTERM, which Python ignores as a container's
+        # main program.
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
         server.serve_forever()
 
 
