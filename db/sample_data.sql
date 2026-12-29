@@ -26,7 +26,11 @@ INSERT INTO color_variant (id, product_id, name, color_hex, maker_color_code) VA
     (1, 1, 'Black', '#000000', 'SAMPLE-101'),
     (2, 1, 'Red', '#CC0000', 'SAMPLE-102'),
     (3, 2, 'Clear', NULL, NULL),
-    (4, 3, 'Gold', '#D4AF37', NULL);  -- in the catalogue, not owned
+    (4, 3, 'Gold and Blue', '#D4AF37', NULL);  -- in the catalogue, not owned
+
+-- Makes the last one a dual-color filament: gold and blue.
+UPDATE color_variant SET color_pattern = 'side by side' WHERE id = 4;
+INSERT INTO extra_color (color_variant_id, position, color_hex) VALUES (4, 2, '#1E4FA3');
 
 INSERT INTO store_link
     (color_variant_id, store, url, price_minor, currency, price_checked_on)

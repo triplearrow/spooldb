@@ -1,0 +1,8 @@
+# Only what the image needs, so a key, passcode or database never gets into it.
+*
+!bambu_price.py
+!phone_page.py
+!update_amazon_prices.py
+!db/schema.sql
+!web/app.js
+!web/style.css

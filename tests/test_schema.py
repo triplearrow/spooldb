@@ -37,6 +37,23 @@ class SchemaTest(unittest.TestCase):
                  "https://example.com/sample-bambu-black")
         self.assertEqual(rows, [black, black, (None, None, None)])
 
+    def test_multicolor_filament(self):
+        def colors(spool_id):
+            return self.con.execute(
+                "SELECT color_hex, color_hexes, color_pattern FROM spool_details d"
+                " JOIN spool s ON s.code = d.code WHERE s.id = ?", (spool_id,)
+            ).fetchone()
+
+        self.assertEqual(colors(1), ("#000000", "#000000", None))
+        self.assertEqual(colors(3), (None, None, None))
+        self.con.execute(
+            "INSERT INTO spool (id, color_variant_id, initial_g, remaining_g)"
+            " VALUES (9, 4, 1000, 1000)")
+        self.assertEqual(colors(9), ("#D4AF37", "#D4AF37,#1E4FA3", "side by side"))
+        # Added out of order, but listed by position.
+        self.con.execute("INSERT INTO extra_color VALUES (4, 4, '#FFFFFF'), (4, 3, '#CC0000')")
+        self.assertEqual(colors(9)[1], "#D4AF37,#1E4FA3,#CC0000,#FFFFFF")
+
     def test_new_spools_get_their_own_code(self):
         self.con.executemany(
             "INSERT INTO spool (color_variant_id, initial_g, remaining_g) VALUES (?, 1000, 1000)",
@@ -58,6 +75,10 @@ class SchemaTest(unittest.TestCase):
             "duplicate brand": "INSERT INTO brand (name) VALUES ('sample brand a')",
             "duplicate color": "INSERT INTO color_variant (product_id, name) VALUES (1, 'black')",
             "bad hex": "INSERT INTO color_variant (product_id, name, color_hex) VALUES (1, 'X', '#GG0000')",
+            "bad extra hex": "INSERT INTO extra_color VALUES (4, 3, 'gold')",
+            "extra color in the main place": "INSERT INTO extra_color VALUES (4, 1, '#FFFFFF')",
+            "two colors in one place": "INSERT INTO extra_color VALUES (4, 2, '#FFFFFF')",
+            "unknown color pattern": "UPDATE color_variant SET color_pattern = 'spotty' WHERE id = 4",
             "temperatures reversed": "UPDATE filament_product SET nozzle_temp_min_c = 300 WHERE id = 1",
             "unknown color variant": spool.format("", "999, 1000, 1000"),
             "more left than when new": spool.format("", "1, 1000, 1001"),
