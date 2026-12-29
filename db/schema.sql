@@ -74,7 +74,9 @@ CREATE TABLE color_variant (
 -- Where to buy a color again, and what it costs there now.
 -- Use the store names 'Amazon' and 'Bambu Lab': spool_details looks for those.
 -- GUESS: one link per color and store, whatever the pack size.
--- Prices do not update themselves. price_checked_on says how old a price is.
+-- update_amazon_prices.py refreshes Amazon prices. price_checked_on says how old
+-- a price is. match_kind is 'similar' when that script picked the product by
+-- searching. After correcting such a link by hand, set it back to 'exact'.
 CREATE TABLE store_link (
     id               INTEGER PRIMARY KEY,
     color_variant_id INTEGER NOT NULL REFERENCES color_variant (id) ON DELETE RESTRICT,
@@ -83,9 +85,19 @@ CREATE TABLE store_link (
     price_minor      INTEGER CHECK (price_minor >= 0),  -- in cents or equivalent
     currency         TEXT CHECK (currency GLOB '[A-Z][A-Z][A-Z]'),  -- such as USD
     price_checked_on TEXT CHECK (date(price_checked_on) IS price_checked_on),
+    match_kind       TEXT NOT NULL DEFAULT 'exact' CHECK (match_kind IN ('exact', 'similar')),
+    matched_title    TEXT,  -- the store's own title for the product, once looked up
     CHECK ((price_minor IS NULL) = (currency IS NULL)),
     CHECK ((price_minor IS NULL) = (price_checked_on IS NULL)),
     UNIQUE (color_variant_id, store)
+) STRICT;
+
+-- When each color's Amazon price was last looked up, and how that went. Colors
+-- tried longest ago go first, so a failing one cannot use up every lookup.
+CREATE TABLE amazon_lookup (
+    color_variant_id INTEGER PRIMARY KEY REFERENCES color_variant (id) ON DELETE CASCADE,
+    tried_at         TEXT NOT NULL,  -- UTC, YYYY-MM-DD HH:MM:SS.SSS
+    result           TEXT NOT NULL
 ) STRICT;
 
 -- One physical spool. Two identical spools are two rows.
@@ -160,6 +172,8 @@ SELECT s.code,
        amazon.price_minor AS amazon_price_minor,
        amazon.currency AS amazon_currency,
        amazon.price_checked_on AS amazon_price_checked_on,
+       amazon.match_kind AS amazon_match_kind,
+       amazon.matched_title AS amazon_matched_title,
        bambu.url AS bambu_lab_url,
        s.notes
 FROM spool s
