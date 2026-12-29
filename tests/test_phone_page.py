@@ -145,6 +145,17 @@ class PhonePage(unittest.TestCase):
         self.assertIn("Used up", self.ask("/s/00000000A3")[2])
         self.assertEqual(self.ask("/s/00000000A2")[0], 200)
 
+    def test_swatch_shows_every_color(self):
+        self.sql("INSERT INTO extra_color (color_variant_id, position, color_hex) "
+                 "VALUES (1, 2, '#1E4FA3');")
+        self.sign_in()
+        stripes = "linear-gradient(90deg, #000000 0% 50%, #1E4FA3 50% 100%)"
+        for path in (SPOOL, "/"):
+            self.assertIn(stripes, self.ask(path)[2])
+        self.assertIn("#000000 · #1E4FA3", self.ask(SPOOL)[2])
+        self.sql("UPDATE color_variant SET color_pattern = 'gradient' WHERE id = 1;")
+        self.assertIn("linear-gradient(90deg, #000000, #1E4FA3)", self.ask(SPOOL)[2])
+
     def test_text_from_the_database_cannot_add_markup(self):
         self.sql("UPDATE spool SET notes = '<script>x</script>', location = '\"><b>';")
         self.sign_in()

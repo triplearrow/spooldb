@@ -70,10 +70,17 @@ def facts(rows):
     return f"<dl>{items}</dl>" if items else '<p class="soft">Nothing recorded yet.</p>'
 
 
-def swatch(color_hex, extra=""):
-    if color_hex:
-        return f'<span class="swatch {extra}" style="background:{h(color_hex)}"></span>'
-    return f'<span class="swatch none {extra}"></span>'
+def swatch(s, extra=""):
+    colors = (s["color_hexes"] or "").split(",")
+    if colors == [""]:
+        return f'<span class="swatch none {extra}"></span>'
+    if s["color_pattern"] == "gradient":
+        stops = colors
+    else:  # equal stripes with hard edges
+        n = len(colors)
+        stops = [f"{c} {100 * i / n:.4g}% {100 * (i + 1) / n:.4g}%" for i, c in enumerate(colors)]
+    paint = colors[0] if len(colors) == 1 else f"linear-gradient(90deg, {', '.join(stops)})"
+    return f'<span class="swatch {extra}" style="background:{h(paint)}"></span>'
 
 
 def layout(title, body):
@@ -108,7 +115,7 @@ def login_page(next_path, error=""):
 
 
 def library_page(spools, query):
-    items = "".join(f"""<li><a href="/s/{s['code']}">{swatch(s['color_hex'], 'small')}
+    items = "".join(f"""<li><a href="/s/{s['code']}">{swatch(s, 'small')}
 <span>{h(s['brand'])} {h(s['product'])}<small>{h(s['color'])} · {h(s['material'])}{
     ' · ' + h(s['location']) if s['location'] else ''}</small></span>
 <span>{s['remaining_g']:.0f} g</span></a></li>""" for s in spools)
@@ -170,7 +177,7 @@ def spool_page(s, notice="", refill=None):
     humidity = s["max_humidity_pct"]
     scale = s["expected_scale_g"]
     return layout(f"{s['product']} {s['color']}", f"""<nav><a href="/">All filament</a></nav>
-<header class="head">{swatch(s['color_hex'])}
+<header class="head">{swatch(s)}
 <div><h1>{h(s['color'])}</h1><p>{h(s['brand'])} {h(s['product'])}</p></div></header>
 <main>
 <section class="card"><h2>{s['remaining_g']:.0f} g left of {s['initial_g']:.0f} g</h2>
@@ -187,7 +194,8 @@ def spool_page(s, notice="", refill=None):
         ("Dry at", drying),
         ("Last dried", s["last_dried_on"]),
         ("Diameter", f"{s['diameter_mm']:g} mm"),
-        ("Color code", " · ".join(filter(None, [s["maker_color_code"], s["color_hex"]])))])}
+        ("Color code", " · ".join(filter(None, [
+            s["maker_color_code"], *(s["color_hexes"] or "").split(",")])))])}
 </section>
 {store_card("Bambu Lab", s, "bambu_lab", button)}
 {store_card("Amazon", s, "amazon")}
