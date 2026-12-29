@@ -21,6 +21,27 @@ Try it with the `sqlite3` command line tool, from the top of the repository:
 sqlite3 sample.db ".read db/schema.sql" ".read db/sample_data.sql" "SELECT * FROM spool_details;"
 ```
 
+## Amazon prices
+
+`update_amazon_prices.py` looks up current Amazon prices through
+[SerpApi](https://serpapi.com/amazon-product-api), a paid service with a free
+plan. It is not run by Amazon. Amazon's own API is only open to affiliates with
+[10 qualifying sales in the past 30 days](https://affiliate-program.amazon.com/creatorsapi/docs/en-us/introduction).
+
+```sh
+export SERPAPI_API_KEY=...   # never commit the key
+python3 update_amazon_prices.py filament.db --dry-run   # show, save nothing
+python3 update_amazon_prices.py filament.db
+```
+
+- A color with an Amazon link gets the price of exactly that product.
+- A color without one is searched for by brand, material, color, finish, diameter
+  and spool weight. If the brand has no match, another brand's equivalent is used.
+  Either way the link is saved as `similar`, with the product's Amazon title.
+- If a lookup fails or the product has no price, the old price and its date stay.
+- Only colors with a spool that is not archived are checked. Each uses one search.
+  A run checks at most 8, so one run a day stays within 250 searches a month.
+
 Run the checks, which need only Python 3.8+ with SQLite 3.37+:
 
 ```sh
