@@ -58,8 +58,9 @@ CREATE TABLE filament_product (
 
 CREATE INDEX filament_product_material ON filament_product (material_id);
 
--- One color of one product line.
--- GUESS: one hex value is enough. Leave it NULL for multicolor or unknown.
+-- One color choice of one product line, as the shop sells it. That can be a single
+-- color or a multicolor filament. color_hex is the main or first color, and
+-- extra_color holds any others. Leave color_hex NULL if it is unknown.
 CREATE TABLE color_variant (
     id         INTEGER PRIMARY KEY,
     product_id INTEGER NOT NULL REFERENCES filament_product (id) ON DELETE RESTRICT,
@@ -68,7 +69,21 @@ CREATE TABLE color_variant (
                            AND color_hex GLOB '#*'
                            AND substr(color_hex, 2) NOT GLOB '*[^0-9A-Fa-f]*'),
     maker_color_code TEXT,  -- the brand's own code for the color, if it has one
+    -- For multicolor filament. 'side by side': the strand has every color at once,
+    -- as in dual-color silk. 'gradient': the color changes along the strand.
+    -- NULL for a single color, or if not known.
+    color_pattern TEXT CHECK (color_pattern IN ('side by side', 'gradient')),
     UNIQUE (product_id, name)
+) STRICT;
+
+-- The second and later colors of a multicolor filament, in order.
+CREATE TABLE extra_color (
+    color_variant_id INTEGER NOT NULL REFERENCES color_variant (id) ON DELETE CASCADE,
+    position         INTEGER NOT NULL CHECK (position >= 2),  -- 1 is color_variant.color_hex
+    color_hex        TEXT NOT NULL CHECK (length(color_hex) = 7
+                                          AND color_hex GLOB '#*'
+                                          AND substr(color_hex, 2) NOT GLOB '*[^0-9A-Fa-f]*'),
+    PRIMARY KEY (color_variant_id, position)
 ) STRICT;
 
 -- Where to buy a color again, and what it costs there now.
@@ -128,6 +143,8 @@ END;
 -- Every spool with its catalogue details filled in: what a page opened by
 -- scanning a QR code would show. Look a spool up by its code.
 -- expected_scale_g is what the spool should weigh on a scale right now.
+-- color_hexes lists every color in order, such as '#D4AF37,#1E4FA3'. For a single
+-- color it is the same as color_hex.
 CREATE VIEW spool_details AS
 SELECT s.code,
        b.name AS brand,
@@ -135,6 +152,11 @@ SELECT s.code,
        p.name AS product,
        c.name AS color,
        c.color_hex,
+       c.color_hex || coalesce(
+           (SELECT ',' || group_concat(color_hex, ',')
+            FROM (SELECT e.color_hex FROM extra_color e
+                  WHERE e.color_variant_id = c.id ORDER BY e.position)), '') AS color_hexes,
+       c.color_pattern,
        c.maker_color_code,
        p.diameter_mm,
        p.nozzle_temp_min_c,
