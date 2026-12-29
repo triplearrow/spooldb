@@ -40,9 +40,9 @@ The repository is public, so keep the key out of it: put it only in `.env`, whic
 ignores, or in a `SERPAPI_API_KEY` environment variable. The script never prints it.
 
 - A color with an Amazon link gets the price of exactly that product.
-- A color without one is searched for by brand, material, color, finish, diameter
-  and spool weight. If the brand has no match, another brand's equivalent is used.
-  Either way the link is saved as `similar`, with the product's Amazon title.
+- A color without one is searched for. Material, finish, diameter and spool weight
+  must match. Among those, the same brand is preferred, then the same product line,
+  then the closest color. The link is saved as `similar`, with the brand and Amazon title.
 - If a lookup fails or the product has no price, the old price and its date stay.
 - Only colors with a spool that is not archived are checked. Each uses one search.
   A run checks at most 8, so one run a day stays within 250 searches a month.

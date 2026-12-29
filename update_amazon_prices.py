@@ -40,7 +40,15 @@ BASIC_COLORS = {
 FINISHES = {
     "silk", "matte", "marble", "glow", "wood", "galaxy", "sparkle", "glitter", "rainbow",
     "multicolor", "metallic", "translucent", "cf", "gf", "refill", "sample", "samples",
+    "gradient", "bundle",
 }
+# Words that mark another line of the same material, often at another price.
+LINES = {"pro", "hs"}
+# Words that can stand right before a color without changing the shade, unlike "Lake" Blue.
+NOT_SHADES = {
+    "filament", "filaments", "printer", "printing", "material", "materials", "spool", "refill",
+    "color", "in", "kg", "g", "mm", "basic", "pro", "plus", "hs", "speed",
+} | FINISHES
 
 
 class LookupFailed(Exception):
@@ -123,6 +131,8 @@ def words(text):
     text = re.sub(r"carbon[\s-]*fib(?:er|re)", "cf", text)
     text = re.sub(r"glass[\s-]*fib(?:er|re)", "gf", text)
     text = re.sub(r"multi[\s-]+colou?r", "multicolor", text)
+    text = re.sub(r"high[\s-]*speed|\bhf\b", "hs", text)
+    text = re.sub(r"\b(pla|petg|abs|asa)\s+plus\b", r"\1+", text)
     return re.findall(r"[a-z0-9]+\+?", text)
 
 
@@ -147,9 +157,14 @@ def is_multipack(title):
 def is_equivalent(title, color):
     """Same material, finish, diameter and weight, whatever the brand and color."""
     have = words(title)
-    if not contains(have, words(color["material"])):
-        return False
     described = words(f"{color['material']} {color['product']} {color['color']}")
+    material = words(color["material"])
+    # PLA+ is not PLA. The plus may be recorded in the product name only.
+    plus = [w + "+" for w in material if not w.endswith("+") and w + "+" in described]
+    if not contains(have, plus or material):
+        return False
+    if {w for w in have if w.endswith("+")} != {w for w in described if w.endswith("+")}:
+        return False
     if FINISHES & set(have) != FINISHES & set(described):
         return False
     diameters = {float(d) for d in re.findall(r"(\d\.\d+)\s*mm", title.lower())}
@@ -157,26 +172,74 @@ def is_equivalent(title, color):
     diameters = {d for d in diameters if d >= 1}
     if diameters and color["diameter_mm"] not in diameters:
         return False
-    weights = weights_g(title)
-    return color["initial_g"] in weights and not is_multipack(title)
+    return weights_g(title) == {color["initial_g"]} and not is_multipack(title)
+
+
+def item_brand(item):
+    """Return the brand SerpApi gives apart from the title, or ''. Some results lack it."""
+    brand = item.get("brand")
+    if not isinstance(brand, str):
+        return ""
+    return re.sub(r"^(?:Visit the (.+) Store|Brand:\s*(.+))$",
+                  lambda m: m[1] or m[2], brand.strip())
+
+
+def starts_with(title, brand):
+    brand = words(brand)
+    return bool(brand) and words(title)[:len(brand)] == brand
+
+
+def is_brand(item, brand):
+    # In a title, only the start counts: "for Bambu Lab printers" is not Bambu Lab.
+    if item_brand(item):
+        return contains(words(item_brand(item)), words(brand))
+    return starts_with(item.get("title") or "", brand)
+
+
+def full_title(item):
+    """Return the title with the brand in front, so it is clear whose product it is."""
+    title, brand = (item.get("title") or "").strip("\ufeff "), item_brand(item)
+    return title if not brand or starts_with(title, brand) else f"{brand} {title}".strip()
+
+
+def color_distance(title, name):
+    """0: that color. 1: a shade of it. 2: same basic color. None: another color."""
+    have, want = words(title), words(name)
+    basic = BASIC_COLORS & set(want)
+    if BASIC_COLORS & set(have) != basic:
+        return None
+    # Look at each part between punctuation, so the word before a color belongs to it.
+    parts = [words(part) for part in re.split(r"[,;:|()\[\]/]|\s-\s", title)]
+    found = [part[i - 1] if i else None for part in parts for i in range(len(part))
+             if part[i:i + len(want)] == want]
+    if any(w is None or w in NOT_SHADES or w[0].isdigit() or w.rstrip("+") in
+           {"pla", "petg", "abs", "asa", "tpu"} for w in found):
+        return 0
+    if found:
+        return 1
+    return 2 if basic else None
 
 
 def choose_match(results, color, site):
-    """Return the best search result, or None. Results arrive most relevant first."""
-    basic = [w for w in words(color["color"]) if w in BASIC_COLORS]
-    other_brand = None
+    """Return the closest search result, or None.
+
+    The brand counts most, then the product line, then the exact color: colors of
+    one line usually cost the same. Ties go to the result Amazon lists first.
+    """
+    line = LINES & set(words(f"{color['product']} {color['color']}"))
+    best, best_rank = None, None
     for item in results:
         title = item.get("title") or ""
         if not item.get("asin") or read_price(item, site) is None:
             continue
-        if not is_equivalent(title, color):
+        distance = color_distance(title, color["color"])
+        if distance is None or not is_equivalent(title, color):
             continue
-        have = words(title)
-        if contains(have, words(color["brand"])) and contains(have, words(color["color"])):
-            return item
-        if other_brand is None and basic and BASIC_COLORS & set(have) == set(basic):
-            other_brand = item
-    return other_brand
+        rank = (not is_brand(item, color["brand"]), len(line ^ (LINES & set(words(title)))),
+                distance)
+        if best is None or rank < best_rank:
+            best, best_rank = item, rank
+    return best
 
 
 def look_up(color, site, fetch):
@@ -201,7 +264,7 @@ def look_up(color, site, fetch):
     price = read_price(item, site)
     if price is None:
         raise LookupFailed("no price shown, it may be out of stock")
-    return {"url": url, "match_kind": kind, "matched_title": item.get("title"),
+    return {"url": url, "match_kind": kind, "matched_title": full_title(item) or None,
             "price_minor": price, "currency": SITES[site][0]}
 
 

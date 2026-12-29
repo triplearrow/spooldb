@@ -169,6 +169,47 @@ class MatchTest(unittest.TestCase):
             with self.subTest(title):
                 self.assertIsNone(self.pick(title))
 
+    def pick_live(self, brand, product, color, results, material="PLA"):
+        """results are (brand field, title), as live answers give them."""
+        spool = {**RED, "brand": brand, "product": product, "color": color, "material": material}
+        items = [{**item(title, asin=f"B{i:09d}"), **({"brand": b} if b else {})}
+                 for i, (b, title) in enumerate(results)]
+        match = prices.choose_match(items, spool, "amazon.com")
+        return match and prices.full_title(match)
+
+    def test_brand_in_its_own_field(self):
+        results = [("HATCHBOX", "1.75mm Gray Blue PETG 3D Printer Filament, 1 KG Spool"),
+                   ("HATCHBOX", "1.75mm Lake Blue High Speed PETG 3D Printer Filament, 1 kg Spool"),
+                   ("SUNLU", "PETG Filament 1.75mm,1kg,Klein Blue"),
+                   ("POLYMAKER", "PETG Filament 1.75mm, 1KG, Black"),
+                   ("POLYMAKER", "PETG Filament 1.75mm, 1KG, Blue")]
+        for brand, expected in (
+                ("Polymaker", "POLYMAKER PETG Filament 1.75mm, 1KG, Blue"),
+                ("Hatchbox", "HATCHBOX 1.75mm Lake Blue High Speed PETG 3D Printer Filament,"
+                             " 1 kg Spool"),
+                ("Unlisted", "POLYMAKER PETG Filament 1.75mm, 1KG, Blue")):
+            with self.subTest(brand):
+                self.assertEqual(self.pick_live(brand, "PETG", "Blue", results, "PETG"), expected)
+
+    def test_same_line_beats_exact_color_name(self):
+        cold = "PLA+ Filament 1.75mm, 3D Printer Filament PLA Plus, 1KG Spool (2.2 LBS), Cold White"
+        results = [("eSUN", "PLA PRO (PLA+) 3D Printer Filament, 1kg, 1.75mm, Cool White"),
+                   ("eSUN", cold), (None, "\ufeffeSUN PLA Basic Filament 1.75mm 1KG Cool White")]
+        self.assertEqual(self.pick_live("eSUN", "PLA+", "Cool White", results), f"eSUN {cold}")
+        self.assertEqual(self.pick_live("eSUN", "PLA Basic", "Cool White", results),
+                         "eSUN PLA Basic Filament 1.75mm 1KG Cool White")
+
+    def test_plain_pla_is_not_pla_plus(self):
+        results = [("SUNLU", "PLA Plus Filament 1.75mm Black 1KG"),
+                   ("OVERTURE", "PLA Plus (PLA+) 3D Printer Filament 1.75mm, 1kg Black")]
+        self.assertIsNone(self.pick_live("OVERTURE", "PLA", "Black", results))
+
+    def test_made_for_a_brand_is_not_that_brand(self):
+        results = [(None, "PLA Filament 1.75mm 1KG for Bambu Lab X1, Jade White"),
+                   ("Bambu Lab", "PLA 3D Printer Filament 1.75mm RFID 1kg with Spool, Jade White")]
+        self.assertEqual(self.pick_live("Bambu Lab", "PLA Basic", "Jade White", results),
+                         "Bambu Lab PLA 3D Printer Filament 1.75mm RFID 1kg with Spool, Jade White")
+
     def test_plus_and_grey(self):
         color = {**RED, "material": "PLA+", "product": "PLA+", "color": "Gray"}
         title = "Acme PLA+ Filament 1.75mm 1kg Grey"
