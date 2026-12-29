@@ -47,6 +47,28 @@ ignores, or in a `SERPAPI_API_KEY` environment variable. The script never prints
 - Only colors with a spool that is not archived are checked. Each uses one search.
   A run checks at most 8, so one run a day stays within 250 searches a month.
 
+## Bambu Lab prices
+
+`bambu_price.py` looks up one spool's filament in Bambu Lab's own US store, through
+SerpApi's Google Shopping results and the same key. Say which version you want:
+
+```sh
+python3 bambu_price.py filament.db 0123456789 --refill
+python3 bambu_price.py filament.db 0123456789 --with-spool
+```
+
+- The seller, product line, color, refill or spool, and weight must all match.
+  Otherwise the answer is "not found", and a link saved earlier stays as it was.
+  Some are not found even though the store sells them, because Google often lists only
+  one version of a color, such as the one with a spool but not the refill.
+- Enter the product and color names as the store writes them, such as `PLA Basic`
+  and `Jade White`. The color code from the label, such as `10100`, makes a match surer.
+- The store link and price are saved, replacing the ones from the last check. The price
+  is for one roll, before shipping and discounts for buying several.
+- A check uses at most two searches, out of the same 250 a month as the Amazon ones.
+
+Other programs can call `check_bambu_price`. Its description says what it returns.
+
 Run the checks, which need only Python 3.8+ with SQLite 3.37+:
 
 ```sh
