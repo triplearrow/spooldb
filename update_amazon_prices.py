@@ -13,6 +13,14 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+ENV_FILE = Path(__file__).resolve().parent / ".env"
+ENV_STUB = """\
+# Your private SerpApi key, from https://serpapi.com/manage-api-key
+# Paste it right after the = sign and save. Git ignores this file, so it stays on
+# this computer. Do not rename it, share it, or upload it to GitHub.
+SERPAPI_API_KEY=
+"""
+
 # Amazon site: (currency, symbol its prices are shown with)
 SITES = {
     "amazon.com": ("USD", "$"),
@@ -41,6 +49,33 @@ class LookupFailed(Exception):
 
 class ServiceFailed(Exception):
     """The price service refused us, so there is no point in going on."""
+
+
+def load_key(env_file=ENV_FILE):
+    """Return the key, or None. An environment variable wins over the file."""
+    key = os.environ.get("SERPAPI_API_KEY", "").strip()
+    if key:
+        return key
+    try:
+        # Notepad can save with a byte order mark, which utf-8-sig drops.
+        lines = env_file.read_text(encoding="utf-8-sig").splitlines()
+    except FileNotFoundError:
+        return None
+    for line in lines:
+        name, _, value = line.partition("=")
+        if name.strip() == "SERPAPI_API_KEY":
+            return value.strip().strip("\"'") or None
+    return None
+
+
+def create_env_file(env_file=ENV_FILE):
+    """Create the file to paste the key into. Never touches one that exists."""
+    try:
+        with env_file.open("x", encoding="utf-8") as f:
+            f.write(ENV_STUB)
+    except FileExistsError:
+        return f"{env_file} already exists. Put your key after SERPAPI_API_KEY= in it."
+    return f"Created {env_file}. Open it and paste your key after SERPAPI_API_KEY="
 
 
 def call_serpapi(params, key):
@@ -233,18 +268,25 @@ def update(con, fetch, limit=8, site="amazon.com", dry_run=False, today=None, ou
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("database", type=Path)
+    parser.add_argument("database", type=Path, nargs="?")
+    parser.add_argument("--setup", action="store_true",
+                        help="create the private .env file to paste your key into, then stop")
     parser.add_argument("--limit", type=int, default=8, help="most colors to check (default 8)")
     parser.add_argument("--site", choices=SITES, default="amazon.com",
                         help="where to search for colors without a link (default amazon.com)")
     parser.add_argument("--dry-run", action="store_true",
                         help="show prices without saving them; still uses searches")
     args = parser.parse_args()
+    if args.setup:
+        print(create_env_file())
+        return
+    if args.database is None:
+        parser.error("name the database file, or use --setup")
     if args.limit < 1:
         parser.error("--limit must be at least 1")
-    key = os.environ.get("SERPAPI_API_KEY")
+    key = load_key()
     if not key:
-        sys.exit("Set SERPAPI_API_KEY to your key from https://serpapi.com/manage-api-key")
+        sys.exit("No SerpApi key found. " + create_env_file())
     if not args.database.is_file():
         sys.exit(f"No database at {args.database}")
     con = sqlite3.connect(args.database)

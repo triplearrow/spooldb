@@ -1,8 +1,11 @@
 """Checks the Amazon price lookup against stand-in SerpApi answers, without the network."""
 import io
 import json
+import os
 import sqlite3
+import subprocess
 import sys
+import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
@@ -102,6 +105,41 @@ class KeyTest(unittest.TestCase):
                 with self.assertRaises((prices.LookupFailed, prices.ServiceFailed)) as caught:
                     prices.call_serpapi({"engine": "amazon"}, key)
                 self.assertNotIn(key, str(caught.exception))
+
+
+class EnvFileTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.env = Path(folder.name) / ".env"
+        patch = mock.patch.dict(os.environ)
+        patch.start()
+        self.addCleanup(patch.stop)
+        os.environ.pop("SERPAPI_API_KEY", None)
+
+    def test_stub_has_no_key_and_is_never_overwritten(self):
+        self.assertIsNone(prices.load_key(self.env))
+        prices.create_env_file(self.env)
+        self.assertIsNone(prices.load_key(self.env))
+        filled = self.env.read_text(encoding="utf-8").replace("KEY=", "KEY=abc")
+        self.env.write_text(filled, encoding="utf-8")
+        self.assertNotIn("abc", prices.create_env_file(self.env))
+        self.assertEqual(prices.load_key(self.env), "abc")
+
+    def test_ways_a_key_can_be_written(self):
+        for text in ("SERPAPI_API_KEY=abc", "\ufeffSERPAPI_API_KEY = abc \r\n",
+                     "SERPAPI_API_KEY='abc'\n"):
+            with self.subTest(text):
+                self.env.write_bytes(text.encode("utf-8"))
+                self.assertEqual(prices.load_key(self.env), "abc")
+        os.environ["SERPAPI_API_KEY"] = "other"
+        self.assertEqual(prices.load_key(self.env), "other")
+
+    def test_git_ignores_the_file(self):
+        if not (ROOT / ".git").exists():
+            self.skipTest("not a git checkout")
+        done = subprocess.run(["git", "check-ignore", "-q", ".env"], cwd=ROOT)
+        self.assertEqual(done.returncode, 0)
 
 
 class MatchTest(unittest.TestCase):
